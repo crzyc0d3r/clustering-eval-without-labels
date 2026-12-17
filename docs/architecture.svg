@@ -1,72 +1,314 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1269" height="1200" viewBox="0 0 1269 1200" role="img" aria-labelledby="title description">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1050" viewBox="0 0 960 1050" role="img" aria-labelledby="title description">
   <title id="title">Evaluating clustering without labels · Architecture and data flow</title>
   <desc id="description">distances.py → silhouette.py - O(N^2). distances.py → dbcv.py: core distance → mutual reachability → MST → DSC, DSPC → VC. blobs (5 centres) → KMeans, k = 2..10. two moons → KMeans, k = 2..10. two moons → DBSCAN (eps, min_samples). concentric circles → KMeans, k = 2..10. concentric circles → DBSCAN (eps, min_samples). KMeans, k = 2..10 → silhouette.py - O(N^2). KMeans, k = 2..10 → calinski.py - O(N). KMeans, k = 2..10 → dbcv.py: core distance → mutual reachability → MST → DSC, DSPC → VC. DBSCAN (eps, min_samples) → silhouette.py - O(N^2). DBSCAN (eps, min_samples) → calinski.py - O(N). DBSCAN (eps, min_samples) → dbcv.py: core distance → mutual reachability → MST → DSC, DSPC → VC. silhouette.py - O(N^2) → demo.py tables + plotting.py figures. calinski.py - O(N) → demo.py tables + plotting.py figures. dbcv.py: core distance → mutual reachability → MST → DSC, DSPC → VC → demo.py tables + plotting.py figures. tests/test_metrics.py → sklearn.metrics silhouette and CH (cross-check to 1e-6). tests/test_metrics.py → dbcv.py: core distance → mutual reachability → MST → DSC, DSPC → VC (MST vs SciPy, hand-computed cases, ordering claims). sklearn.metrics silhouette and CH → silhouette.py - O(N^2) (same numbers). sklearn.metrics silhouette and CH → calinski.py - O(N) (same numbers).</desc>
   <style>
-    svg{--bg:#f8fafc;--outline:#c8d7e6;--surface:#fff;--ink:#102947;--soft:#38516c;--border:#a4b9cf;--inverted:#fff;--slate:#526e8a;--cluster:#eef3f9;--tile:#fff}
-    .blue{color:#255cbd}.green{color:#007569}.violet{color:#6747b3}.amber{color:#aa4d11}.red{color:#af3947}.ink{color:var(--ink)}.gray{color:var(--slate)}
-    .page{fill:var(--bg);stroke:var(--outline);stroke-width:1.8}.panel{fill:var(--cluster);stroke:var(--border);stroke-width:1.5;stroke-dasharray:6 5}
-    .node{fill:var(--surface);stroke:currentColor;stroke-opacity:.62;stroke-width:1.8}
-    text{font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;text-anchor:middle;font-size:18px;font-weight:600;fill:var(--ink)}
-    .sub{font-size:17px;font-weight:400;fill:var(--soft)}.head{font-size:17px;fill:var(--soft)}.badge{font-size:16px;fill:currentColor}
-    .edge,.glyph{stroke:currentColor;stroke-width:2.65;fill:none;stroke-linecap:round;stroke-linejoin:round}
-    .dash{stroke-dasharray:7 6}.edge-bg{stroke:var(--bg);stroke-width:6;fill:none}.arrow{fill:currentColor;stroke:currentColor;stroke-width:1;stroke-linejoin:round}
-    .well{fill:currentColor;fill-opacity:.10}.pill{fill:var(--tile);stroke:currentColor;stroke-opacity:.36;stroke-width:1.2}
-    .ink .node{fill:var(--ink);stroke:var(--ink)}.ink text{fill:var(--inverted)}.ink use{color:var(--inverted)}.ink .well{fill:var(--inverted);fill-opacity:.15}
-    @media(prefers-color-scheme:dark){
-      svg{--bg:#0e1928;--outline:#344862;--surface:#1a2b41;--ink:#e2efff;--soft:#c4d4e9;--border:#526b88;--inverted:#10213a;--slate:#a3bad2;--cluster:#132235;--tile:#14243a}
-      .blue{color:#94baff}.green{color:#64dfc6}.violet{color:#c4adff}.amber{color:#ffbc7f}.red{color:#ff9eac}
-    }
+    text { font-family: "Segoe UI","Helvetica Neue",Arial,sans-serif; text-anchor: middle; }
+    .heading { font-weight: 700; letter-spacing: -.6px; }
+    .label { font-weight: 700; letter-spacing: -.3px; }
+    .detail { font-weight: 400; }
+    .route { font-weight: 600; }
   </style>
-  <defs>
-    <g id="i-bars" class="glyph"><path d="M7 5v36h36M15 32v-9m11 9V9m11 23V17" stroke-width="4"/></g>
-    <g id="i-code" class="glyph"><path d="M14 12 3 24l11 12m20-24 11 12-11 12M29 6 19 42"/></g>
-    <g id="i-doc" class="glyph"><path d="M10 4h19l9 9v31H10zM28 4v11h10M16 22h15M16 29h15M16 36h9"/></g>
-    <g id="i-graph" class="glyph"><path d="m12 13 13 11-14 12m14-12 11-15M25 24l12 11"/><circle cx="10" cy="11" r="6"/><circle cx="25" cy="24" r="6"/><circle cx="38" cy="8" r="5"/><circle cx="9" cy="38" r="5"/><circle cx="39" cy="37" r="6"/></g>
-    <g id="i-grid" class="glyph"><rect x="5" y="5" width="38" height="38" rx="5"/><path d="M5 17h38M5 30h38M18 5v38m13-38v38"/></g>
-  </defs>
-  <rect x="1" y="1" width="1267" height="1198" rx="22" class="page"/>
-  <g transform="translate(26 26)">
-    <rect class="panel" x="17.5" y="502" width="594" height="538" rx="17"/>
-    <rect class="panel" x="422.5" y="8" width="467" height="265" rx="17"/>
-    <rect class="panel" x="267.5" y="290" width="493" height="158" rx="17"/>
-    <g class="gray"><path d="M202.5,632.43 C202.5,668.83 202.5,727.34 202.5,768.49" class="edge-bg"/><path d="M202.5,632.43 C202.5,668.83 202.5,727.34 202.5,768.49" class="edge"/><polygon class="arrow" points="206.11,768.3 202.5,778.6 198.9,768.3"/></g>
-    <g class="gray"><path d="M156.97,632.39 C94.61,682.2 -3.61,777.9 52.5,851 83.12,890.89 199.76,919.14 299.25,936.56" class="edge-bg"/><path d="M156.97,632.39 C94.61,682.2 -3.61,777.9 52.5,851 83.12,890.89 199.76,919.14 299.25,936.56" class="edge"/><polygon class="arrow" points="299.74,932.98 309.28,938.28 298.52,940.09"/></g>
-    <g class="gray"><path d="M479.85,138.35 C460.56,150.37 441.82,165.82 429.5,185 399.31,232.03 395.55,297.69 397.2,341.7" class="edge-bg"/><path d="M479.85,138.35 C460.56,150.37 441.82,165.82 429.5,185 399.31,232.03 395.55,297.69 397.2,341.7" class="edge"/><polygon class="arrow" points="400.79,341.33 397.73,351.8 393.59,341.7"/></g>
-    <g class="gray"><path d="M727.73,253.44 C713.16,261.01 697.12,268.21 681.5,273 616.51,292.91 592.51,264.48 529.5,290 498.03,302.75 467.75,325.52 444.54,346.02" class="edge-bg"/><path d="M727.73,253.44 C713.16,261.01 697.12,268.21 681.5,273 616.51,292.91 592.51,264.48 529.5,290 498.03,302.75 467.75,325.52 444.54,346.02" class="edge"/><polygon class="arrow" points="447.03,348.63 436.98,352.89 442.18,343.29"/></g>
-    <g class="gray"><path d="M754.64,253.39 C733.81,278.36 705.03,312.86 681.7,340.82" class="edge-bg"/><path d="M754.64,253.39 C733.81,278.36 705.03,312.86 681.7,340.82" class="edge"/><polygon class="arrow" points="684.62,342.94 675.26,348.54 679.09,338.32"/></g>
-    <g class="gray"><path d="M525.08,253.39 C501.03,279.78 467.28,316.82 441.12,345.52" class="edge-bg"/><path d="M525.08,253.39 C501.03,279.78 467.28,316.82 441.12,345.52" class="edge"/><polygon class="arrow" points="444.12,347.59 434.51,352.77 438.79,342.73"/></g>
-    <g class="gray"><path d="M572.49,253.39 C584.92,277.81 601.98,311.34 616.03,338.95" class="edge-bg"/><path d="M572.49,253.39 C584.92,277.81 601.98,311.34 616.03,338.95" class="edge"/><polygon class="arrow" points="619.21,337.24 620.67,348.06 612.78,340.51"/></g>
-    <g class="gray"><path d="M390.68,424.21 C374.67,471.99 342.77,562.47 307.5,636 284.76,683.42 253.99,735.02 231.64,770.77" class="edge-bg"/><path d="M390.68,424.21 C374.67,471.99 342.77,562.47 307.5,636 284.76,683.42 253.99,735.02 231.64,770.77" class="edge"/><polygon class="arrow" points="234.75,772.6 226.21,779.39 228.65,768.75"/></g>
-    <g class="gray"><path d="M395.24,424.25 C384.25,491.33 367.28,646.18 419.5,760 421.39,764.11 423.72,768.07 426.36,771.84" class="edge-bg"/><path d="M395.24,424.25 C384.25,491.33 367.28,646.18 419.5,760 421.39,764.11 423.72,768.07 426.36,771.84" class="edge"/><polygon class="arrow" points="428.93,769.28 432.6,779.56 423.32,773.82"/></g>
-    <g class="gray"><path d="M467.66,424.46 C487.18,433.22 508.85,441.92 529.5,448 538.86,450.76 870.16,494.59 876.5,502 951.17,589.19 930.23,665.89 864.5,760 804.26,846.27 695.9,896.29 605.43,924.46" class="edge-bg"/><path d="M467.66,424.46 C487.18,433.22 508.85,441.92 529.5,448 538.86,450.76 870.16,494.59 876.5,502 951.17,589.19 930.23,665.89 864.5,760 804.26,846.27 695.9,896.29 605.43,924.46" class="edge"/><polygon class="arrow" points="606.6,927.88 595.7,927.41 604.51,920.97"/></g>
-    <g class="gray"><path d="M605.98,428.36 C519.52,519.22 303.91,745.45 286.5,760 280.47,765.04 273.98,770.04 267.36,774.85" class="edge-bg"/><path d="M605.98,428.36 C519.52,519.22 303.91,745.45 286.5,760 280.47,765.04 273.98,770.04 267.36,774.85" class="edge"/><polygon class="arrow" points="269.9,777.47 259.4,780.47 265.74,771.58"/></g>
-    <g class="gray"><path d="M632.79,428.34 C628.03,449.79 622.34,477.31 618.5,502 609.64,558.96 624.41,712.67 591.5,760 588.06,764.96 584.04,769.5 579.62,773.65" class="edge-bg"/><path d="M632.79,428.34 C628.03,449.79 622.34,477.31 618.5,502 609.64,558.96 624.41,712.67 591.5,760 588.06,764.96 584.04,769.5 579.62,773.65" class="edge"/><polygon class="arrow" points="581.95,776.41 571.7,780.15 577.37,770.83"/></g>
-    <g class="gray"><path d="M722.31,428.44 C736.97,435.06 752.16,441.82 766.5,448 816.29,469.48 827.54,478.52 879.5,494 897.29,499.31 908.7,487.67 920.5,502 993.46,590.58 956.55,654.9 910.5,760 859.82,875.68 718.32,923.82 605.88,943.83" class="edge-bg"/><path d="M722.31,428.44 C736.97,435.06 752.16,441.82 766.5,448 816.29,469.48 827.54,478.52 879.5,494 897.29,499.31 908.7,487.67 920.5,502 993.46,590.58 956.55,654.9 910.5,760 859.82,875.68 718.32,923.82 605.88,943.83" class="edge"/><polygon class="arrow" points="606.61,947.36 595.85,945.53 605.4,940.25"/></g>
-    <g class="gray"><path d="M119.07,851.33 C110.93,857.7 103.76,865.2 98.5,874 64.84,930.35 81.18,1008.27 98.1,1058.66" class="edge-bg"/><path d="M119.07,851.33 C110.93,857.7 103.76,865.2 98.5,874 64.84,930.35 81.18,1008.27 98.1,1058.66" class="edge"/><polygon class="arrow" points="101.39,1057.16 101.42,1068.07 94.59,1059.56"/></g>
-    <g class="gray"><path d="M383.71,851.49 C355.51,863.8 325.49,879.37 300.5,898 239.14,943.76 184.1,1013.56 151.01,1060.2" class="edge-bg"/><path d="M383.71,851.49 C355.51,863.8 325.49,879.37 300.5,898 239.14,943.76 184.1,1013.56 151.01,1060.2" class="edge"/><polygon class="arrow" points="154,1062.22 145.14,1068.6 148.09,1058.09"/></g>
-    <g class="gray"><path d="M317.13,1020.39 C282.96,1035.63 246.96,1051.69 215.13,1065.89" class="edge-bg"/><path d="M317.13,1020.39 C282.96,1035.63 246.96,1051.69 215.13,1065.89" class="edge"/><polygon class="arrow" points="216.69,1069.14 205.82,1070.05 213.76,1062.56"/></g>
-    <g class="violet"><path d="M881.79,424.1 C855.58,457.84 814.65,510.55 784.86,548.9" class="edge-bg"/><path d="M881.79,424.1 C855.58,457.84 814.65,510.55 784.86,548.9" class="edge dash"/><polygon class="arrow" points="787.97,550.77 778.81,556.7 782.28,546.35"/></g>
-    <g class="violet"><path d="M1007.23,424.29 C1020.04,432.68 1031.47,443.1 1039.5,456 1138.71,615.44 1037.19,735.02 889.5,851 809.1,914.15 696.67,940.69 605.99,951.56" class="edge-bg"/><path d="M1007.23,424.29 C1020.04,432.68 1031.47,443.1 1039.5,456 1138.71,615.44 1037.19,735.02 889.5,851 809.1,914.15 696.67,940.69 605.99,951.56" class="edge dash"/><polygon class="arrow" points="606.47,955.13 595.83,952.7 605.66,947.96"/></g>
-    <g class="violet"><path d="M631.08,632.81 C626.5,633.93 621.96,635 617.5,636 557.27,649.59 534.71,629.45 480.5,659 427.19,688.07 439.87,727.64 388.5,760 377.05,767.22 364.62,773.54 351.8,779.09" class="edge-bg"/><path d="M631.08,632.81 C626.5,633.93 621.96,635 617.5,636 557.27,649.59 534.71,629.45 480.5,659 427.19,688.07 439.87,727.64 388.5,760 377.05,767.22 364.62,773.54 351.8,779.09" class="edge dash"/><polygon class="arrow" points="353.41,782.32 342.51,782.88 350.69,775.65"/></g>
-    <g class="violet"><path d="M728.65,636.19 C708.56,672.39 673.61,726.7 629.5,760 621.52,766.03 612.83,771.46 603.78,776.35" class="edge-bg"/><path d="M728.65,636.19 C708.56,672.39 673.61,726.7 629.5,760 621.52,766.03 612.83,771.46 603.78,776.35" class="edge dash"/><polygon class="arrow" points="605.57,779.48 594.75,780.91 602.32,773.05"/></g>
-    <rect fill="var(--cluster)" x="542.5" y="12" width="227" height="34" rx="8"/><text x="656" y="34.6" class="head">cluster_eval/datasets.py</text>
-    <rect fill="var(--cluster)" x="411" y="294" width="206" height="34" rx="8"/><text x="514" y="316.6" class="head">scikit-learn clusterers</text>
-    <rect fill="var(--cluster)" x="251" y="506" width="127" height="34" rx="8"/><text x="314.5" y="528.6" class="head">cluster_eval</text>
-    <g class="blue"><rect class="node" x="445" y="70" width="221" height="68" rx="14"/><circle class="well" cx="476" cy="104" r="20"/><use xlink:href="#i-doc" transform="translate(462.8,90.8) scale(.55)"/><text x="576.5" y="110" class="main">blobs (5 centres)</text></g>
-    <g class="blue"><rect class="node" x="695.5" y="185" width="174" height="68" rx="14"/><circle class="well" cx="726.5" cy="219" r="20"/><use xlink:href="#i-doc" transform="translate(713.3,205.8) scale(.55)"/><text x="803.5" y="225" class="main">two moons</text></g>
-    <g class="blue"><rect class="node" x="443" y="185" width="225" height="68" rx="14"/><circle class="well" cx="474" cy="219" r="20"/><use xlink:href="#i-doc" transform="translate(460.8,205.8) scale(.55)"/><text x="576.5" y="225" class="main">concentric circles</text></g>
-    <g class="violet"><rect class="node" x="288" y="356" width="227" height="68" rx="14"/><circle class="well" cx="319" cy="390" r="20"/><use xlink:href="#i-graph" transform="translate(305.8,376.8) scale(.55)"/><text x="422.5" y="396" class="main">KMeans, k = 2..10</text></g>
-    <g class="green"><rect class="node" x="542.5" y="352" width="198" height="76" rx="14"/><circle class="well" cx="573.5" cy="390" r="20"/><use xlink:href="#i-grid" transform="translate(560.3,376.8) scale(.55)"/><text x="662.5" y="384.5" class="main">DBSCAN (eps,</text><text x="662.5" y="407.5" class="main">min_samples)</text></g>
-    <g class="blue"><rect class="node" x="111" y="564" width="183" height="68" rx="14"/><circle class="well" cx="142" cy="598" r="20"/><use xlink:href="#i-code" transform="translate(128.8,584.8) scale(.55)"/><text x="223.5" y="604" class="main">distances.py</text></g>
-    <g class="blue"><rect class="node" x="66.5" y="783" width="272" height="68" rx="14"/><circle class="well" cx="97.5" cy="817" r="20"/><use xlink:href="#i-code" transform="translate(84.3,803.8) scale(.55)"/><text x="223.5" y="823" class="main">silhouette.py - O(N^2)</text></g>
-    <g class="blue"><rect class="node" x="365.5" y="783" width="226" height="68" rx="14"/><circle class="well" cx="396.5" cy="817" r="20"/><use xlink:href="#i-code" transform="translate(383.3,803.8) scale(.55)"/><text x="499.5" y="823" class="main">calinski.py - O(N)</text></g>
-    <g class="blue"><rect class="node" x="313.5" y="898" width="278" height="122" rx="14"/><circle class="well" cx="344.5" cy="959" r="20"/><use xlink:href="#i-code" transform="translate(331.3,945.8) scale(.55)"/><text x="473.5" y="930.5" class="main">dbcv.py: core distance</text><text x="473.5" y="953.5" class="main">→ mutual reachability</text><text x="473.5" y="976.5" class="main">→ MST → DSC, DSPC →</text><text x="473.5" y="999.5" class="main">VC</text></g>
-    <g class="ink"><rect class="node" x="0" y="1072" width="237" height="76" rx="14"/><circle class="well" cx="31" cy="1110" r="20"/><use xlink:href="#i-bars" transform="translate(17.8,1096.8) scale(.55)"/><text x="139.5" y="1104.5" class="main">demo.py tables +</text><text x="139.5" y="1127.5" class="main">plotting.py figures</text></g>
-    <g class="green"><rect class="node" x="780.5" y="356" width="254" height="68" rx="14"/><circle class="well" cx="811.5" cy="390" r="20"/><use xlink:href="#i-bars" transform="translate(798.3,376.8) scale(.55)"/><text x="928.5" y="396" class="main">tests/test_metrics.py</text></g>
-    <g class="green"><rect class="node" x="631.5" y="560" width="232" height="76" rx="14"/><circle class="well" cx="662.5" cy="598" r="20"/><use xlink:href="#i-bars" transform="translate(649.3,584.8) scale(.55)"/><text x="768.5" y="592.5" class="main">sklearn.metrics</text><text x="768.5" y="615.5" class="main">silhouette and CH</text></g>
-    <g class="violet"><rect class="pill" x="859.75" y="460" width="170" height="30" rx="10"/><text x="944.75" y="480.6" class="badge">cross-check to 1e-6</text></g>
-    <g class="violet"><rect class="pill" x="1065.2" y="663" width="147" height="93" rx="10"/><text x="1138.7" y="683.6" class="badge">MST vs SciPy,</text><text x="1138.7" y="704.6" class="badge">hand-computed</text><text x="1138.7" y="725.6" class="badge">cases, ordering</text><text x="1138.7" y="746.6" class="badge">claims</text></g>
-    <g class="violet"><rect class="pill" x="484.5" y="694.5" width="135" height="30" rx="10"/><text x="552" y="715.1" class="badge">same numbers</text></g>
-    <g class="violet"><rect class="pill" x="719.05" y="694.5" width="135" height="30" rx="10"/><text x="786.55" y="715.1" class="badge">same numbers</text></g>
-  </g>
+  <rect x="1" y="1" width="958" height="1048" rx="24" fill="#101b2a" stroke="#304157" stroke-width="2"/>
+
+  <!-- Three synthetic datasets, generated without using the cluster labels for scoring. -->
+  <rect x="305" y="24" width="350" height="60" rx="30" fill="#dae8fa"/>
+  <path d="M332 48v12" fill="none" stroke="#12b79f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M339 42v24" fill="none" stroke="#12b79f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M346 36v36" fill="none" stroke="#12b79f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M353 42v24" fill="none" stroke="#12b79f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M360 48v12" fill="none" stroke="#12b79f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <text class="label" x="504" y="62" font-size="23" fill="#10213a">cluster_eval/datasets.py</text>
+  <path d="M385 84v3q0 18 -18 18H188q-18 0-18 18v3" fill="none" stroke="#57e0cb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M163 125h14l-7 12Z" fill="#57e0cb"/>
+  <path d="M480 84v42" fill="none" stroke="#8eb5ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M473 125h14l-7 12Z" fill="#8eb5ff"/>
+  <path d="M575 84v3q0 18 18 18h179q18 0 18 18v3" fill="none" stroke="#8eb5ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M783 125h14l-7 12Z" fill="#8eb5ff"/>
+  <text class="heading" x="170" y="164" font-size="27" fill="#57e0cb">Five blobs</text>
+  <text class="heading" x="480" y="164" font-size="27" fill="#8eb5ff">Two moons</text>
+  <text class="heading" x="790" y="164" font-size="27" fill="#8eb5ff">Concentric circles</text>
+  <ellipse cx="98" cy="216" rx="27" ry="18" fill="#57e0cb" fill-opacity="0.13" stroke="#57e0cb" stroke-opacity=".38" stroke-width="1.3"/>
+  <circle cx="111.05" cy="217.5" r="2.9" fill="#57e0cb" opacity="0.55"/>
+  <circle cx="107.3" cy="224.49" r="2.4" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="95.05" cy="226.24" r="2.9" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="81.04" cy="223.41" r="2.4" fill="#57e0cb" opacity="0.55"/>
+  <circle cx="79.09" cy="213.83" r="2.9" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="87.17" cy="206.12" r="2.4" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="101.23" cy="204.79" r="2.9" fill="#57e0cb" opacity="0.55"/>
+  <circle cx="108.99" cy="211.2" r="2.4" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="98" cy="216" r="4.5" fill="#57e0cb"/>
+  <ellipse cx="166" cy="194" rx="27" ry="18" fill="#57e0cb" fill-opacity="0.13" stroke="#57e0cb" stroke-opacity=".38" stroke-width="1.3"/>
+  <circle cx="185.8" cy="196.28" r="2.9" fill="#57e0cb" opacity="0.55"/>
+  <circle cx="175.01" cy="202.23" r="2.4" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="162.93" cy="204.67" r="2.9" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="155.43" cy="198.62" r="2.4" fill="#57e0cb" opacity="0.55"/>
+  <circle cx="151.52" cy="192.34" r="2.9" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="154.91" cy="183.88" r="2.4" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="168.34" cy="185.87" r="2.9" fill="#57e0cb" opacity="0.55"/>
+  <circle cx="176.47" cy="189.42" r="2.4" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="166" cy="194" r="4.5" fill="#57e0cb"/>
+  <ellipse cx="235" cy="212" rx="27" ry="18" fill="#57e0cb" fill-opacity="0.13" stroke="#57e0cb" stroke-opacity=".38" stroke-width="1.3"/>
+  <circle cx="249.64" cy="213.68" r="2.9" fill="#57e0cb" opacity="0.55"/>
+  <circle cx="243.59" cy="219.84" r="2.4" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="232.07" cy="222.16" r="2.9" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="221.6" cy="217.86" r="2.4" fill="#57e0cb" opacity="0.55"/>
+  <circle cx="221.63" cy="210.46" r="2.9" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="228.18" cy="205.78" r="2.4" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="237.71" cy="202.58" r="2.9" fill="#57e0cb" opacity="0.55"/>
+  <circle cx="247.07" cy="206.72" r="2.4" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="235" cy="212" r="4.5" fill="#57e0cb"/>
+  <ellipse cx="211" cy="255" rx="27" ry="18" fill="#57e0cb" fill-opacity="0.13" stroke="#57e0cb" stroke-opacity=".38" stroke-width="1.3"/>
+  <circle cx="227.51" cy="256.9" r="2.9" fill="#57e0cb" opacity="0.55"/>
+  <circle cx="220.66" cy="263.81" r="2.4" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="207.71" cy="266.41" r="2.9" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="197.92" cy="260.72" r="2.4" fill="#57e0cb" opacity="0.55"/>
+  <circle cx="195.85" cy="253.26" r="2.9" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="200.9" cy="245.79" r="2.4" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="214.59" cy="242.53" r="2.9" fill="#57e0cb" opacity="0.55"/>
+  <circle cx="225.7" cy="248.57" r="2.4" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="211" cy="255" r="4.5" fill="#57e0cb"/>
+  <ellipse cx="129" cy="255" rx="27" ry="18" fill="#57e0cb" fill-opacity="0.13" stroke="#57e0cb" stroke-opacity=".38" stroke-width="1.3"/>
+  <circle cx="141.01" cy="256.38" r="2.9" fill="#57e0cb" opacity="0.55"/>
+  <circle cx="137.33" cy="262.6" r="2.4" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="125.32" cy="267.79" r="2.9" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="112.08" cy="262.4" r="2.4" fill="#57e0cb" opacity="0.55"/>
+  <circle cx="114.6" cy="253.35" r="2.9" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="121.11" cy="247.8" r="2.4" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="131.15" cy="247.53" r="2.9" fill="#57e0cb" opacity="0.55"/>
+  <circle cx="139.75" cy="250.3" r="2.4" fill="#57e0cb" opacity="0.93"/>
+  <circle cx="129" cy="255" r="4.5" fill="#57e0cb"/>
+  <path d="M386 242a62 52 0 0 1 124 0" fill="none" stroke="#8eb5ff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" opacity="0.14"/>
+  <circle cx="505.72" cy="242" r="3" fill="#8eb5ff"/>
+  <circle cx="513.65" cy="234.17" r="3.5" fill="#8eb5ff" opacity="0.65"/>
+  <circle cx="502.46" cy="224.39" r="3.5" fill="#8eb5ff"/>
+  <circle cx="504.32" cy="216.19" r="3.5" fill="#8eb5ff"/>
+  <circle cx="496.55" cy="208.89" r="3" fill="#8eb5ff"/>
+  <circle cx="493.99" cy="203.77" r="3.5" fill="#8eb5ff" opacity="0.65"/>
+  <circle cx="485.44" cy="197.97" r="3.5" fill="#8eb5ff"/>
+  <circle cx="475.97" cy="190.82" r="3.5" fill="#8eb5ff"/>
+  <circle cx="465.92" cy="193.6" r="3" fill="#8eb5ff"/>
+  <circle cx="457.5" cy="190.83" r="3.5" fill="#8eb5ff" opacity="0.65"/>
+  <circle cx="448" cy="195.1" r="3.5" fill="#8eb5ff"/>
+  <circle cx="438.44" cy="191.28" r="3.5" fill="#8eb5ff"/>
+  <circle cx="429.22" cy="191.26" r="3" fill="#8eb5ff"/>
+  <circle cx="418.95" cy="194.32" r="3.5" fill="#8eb5ff" opacity="0.65"/>
+  <circle cx="411.53" cy="201.23" r="3.5" fill="#8eb5ff"/>
+  <circle cx="400.7" cy="202.56" r="3.5" fill="#8eb5ff"/>
+  <circle cx="396.51" cy="214.38" r="3" fill="#8eb5ff"/>
+  <circle cx="393.74" cy="217.34" r="3.5" fill="#8eb5ff" opacity="0.65"/>
+  <circle cx="391.99" cy="226.2" r="3.5" fill="#8eb5ff"/>
+  <circle cx="387.41" cy="234.54" r="3.5" fill="#8eb5ff"/>
+  <circle cx="382.58" cy="242" r="3" fill="#8eb5ff"/>
+  <path d="M450 210a62 52 0 0 0 124 0" fill="none" stroke="#57e0cb" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" opacity="0.14"/>
+  <circle cx="571.79" cy="210" r="3" fill="#57e0cb"/>
+  <circle cx="570.84" cy="218.54" r="3.5" fill="#57e0cb" opacity="0.65"/>
+  <circle cx="568.29" cy="226.96" r="3.5" fill="#57e0cb"/>
+  <circle cx="570.91" cy="231.38" r="3.5" fill="#57e0cb"/>
+  <circle cx="563.72" cy="241.96" r="3" fill="#57e0cb"/>
+  <circle cx="556.69" cy="248.08" r="3.5" fill="#57e0cb" opacity="0.65"/>
+  <circle cx="547.2" cy="248.57" r="3.5" fill="#57e0cb"/>
+  <circle cx="542.02" cy="252.96" r="3.5" fill="#57e0cb"/>
+  <circle cx="532.44" cy="262.9" r="3" fill="#57e0cb"/>
+  <circle cx="521.53" cy="261.17" r="3.5" fill="#57e0cb" opacity="0.65"/>
+  <circle cx="512" cy="258.77" r="3.5" fill="#57e0cb"/>
+  <circle cx="501.82" cy="256.34" r="3.5" fill="#57e0cb"/>
+  <circle cx="493.75" cy="264.85" r="3" fill="#57e0cb"/>
+  <circle cx="484.51" cy="257.28" r="3.5" fill="#57e0cb" opacity="0.65"/>
+  <circle cx="474.86" cy="253.89" r="3.5" fill="#57e0cb"/>
+  <circle cx="465.74" cy="249.3" r="3.5" fill="#57e0cb"/>
+  <circle cx="463.56" cy="239.45" r="3" fill="#57e0cb"/>
+  <circle cx="452.38" cy="235.84" r="3.5" fill="#57e0cb" opacity="0.65"/>
+  <circle cx="453.7" cy="225.27" r="3.5" fill="#57e0cb"/>
+  <circle cx="451.82" cy="218.74" r="3.5" fill="#57e0cb"/>
+  <circle cx="452.72" cy="210" r="3" fill="#57e0cb"/>
+  <circle cx="790" cy="225" r="45" fill="none" stroke="#8eb5ff" stroke-width="13" opacity="0.13"/>
+  <circle cx="832.65" cy="225" r="3.25" fill="#8eb5ff" opacity="0.7"/>
+  <circle cx="832.42" cy="233.44" r="3.25" fill="#8eb5ff"/>
+  <circle cx="833.72" cy="243.11" r="3.25" fill="#8eb5ff"/>
+  <circle cx="825.67" cy="248.83" r="3.25" fill="#8eb5ff" opacity="0.7"/>
+  <circle cx="820.28" cy="255.28" r="3.25" fill="#8eb5ff"/>
+  <circle cx="815.79" cy="263.6" r="3.25" fill="#8eb5ff"/>
+  <circle cx="808.11" cy="268.73" r="3.25" fill="#8eb5ff" opacity="0.7"/>
+  <circle cx="799.33" cy="271.93" r="3.25" fill="#8eb5ff"/>
+  <circle cx="790" cy="272.38" r="3.25" fill="#8eb5ff"/>
+  <circle cx="780.72" cy="271.64" r="3.25" fill="#8eb5ff" opacity="0.7"/>
+  <circle cx="772.02" cy="268.41" r="3.25" fill="#8eb5ff"/>
+  <circle cx="763.5" cy="264.67" r="3.25" fill="#8eb5ff"/>
+  <circle cx="758.31" cy="256.69" r="3.25" fill="#8eb5ff" opacity="0.7"/>
+  <circle cx="750.71" cy="251.26" r="3.25" fill="#8eb5ff"/>
+  <circle cx="750.83" cy="241.22" r="3.25" fill="#8eb5ff"/>
+  <circle cx="747.33" cy="233.49" r="3.25" fill="#8eb5ff" opacity="0.7"/>
+  <circle cx="742.35" cy="225" r="3.25" fill="#8eb5ff"/>
+  <circle cx="746.3" cy="216.31" r="3.25" fill="#8eb5ff"/>
+  <circle cx="748.41" cy="207.77" r="3.25" fill="#8eb5ff" opacity="0.7"/>
+  <circle cx="751.62" cy="199.35" r="3.25" fill="#8eb5ff"/>
+  <circle cx="758.64" cy="193.64" r="3.25" fill="#8eb5ff"/>
+  <circle cx="766.49" cy="189.81" r="3.25" fill="#8eb5ff" opacity="0.7"/>
+  <circle cx="772.01" cy="181.57" r="3.25" fill="#8eb5ff"/>
+  <circle cx="781.56" cy="182.56" r="3.25" fill="#8eb5ff"/>
+  <circle cx="790" cy="177.62" r="3.25" fill="#8eb5ff" opacity="0.7"/>
+  <circle cx="798.85" cy="180.51" r="3.25" fill="#8eb5ff"/>
+  <circle cx="807.28" cy="183.28" r="3.25" fill="#8eb5ff"/>
+  <circle cx="816.63" cy="185.15" r="3.25" fill="#8eb5ff" opacity="0.7"/>
+  <circle cx="821.21" cy="193.79" r="3.25" fill="#8eb5ff"/>
+  <circle cx="828.74" cy="199.11" r="3.25" fill="#8eb5ff"/>
+  <circle cx="830" cy="208.43" r="3.25" fill="#8eb5ff" opacity="0.7"/>
+  <circle cx="835.88" cy="215.87" r="3.25" fill="#8eb5ff"/>
+  <circle cx="790" cy="225" r="22" fill="none" stroke="#57e0cb" stroke-width="13" opacity="0.13"/>
+  <circle cx="810.76" cy="225" r="3.25" fill="#57e0cb" opacity="0.7"/>
+  <circle cx="812.34" cy="234.25" r="3.25" fill="#57e0cb"/>
+  <circle cx="805.29" cy="240.29" r="3.25" fill="#57e0cb"/>
+  <circle cx="799.25" cy="247.33" r="3.25" fill="#57e0cb" opacity="0.7"/>
+  <circle cx="790" cy="249.72" r="3.25" fill="#57e0cb"/>
+  <circle cx="782.27" cy="243.66" r="3.25" fill="#57e0cb"/>
+  <circle cx="775.13" cy="239.87" r="3.25" fill="#57e0cb" opacity="0.7"/>
+  <circle cx="767" cy="234.53" r="3.25" fill="#57e0cb"/>
+  <circle cx="768.34" cy="225" r="3.25" fill="#57e0cb"/>
+  <circle cx="772" cy="217.54" r="3.25" fill="#57e0cb" opacity="0.7"/>
+  <circle cx="775.52" cy="210.52" r="3.25" fill="#57e0cb"/>
+  <circle cx="781.75" cy="205.07" r="3.25" fill="#57e0cb"/>
+  <circle cx="790" cy="203.58" r="3.25" fill="#57e0cb" opacity="0.7"/>
+  <circle cx="798.65" cy="204.11" r="3.25" fill="#57e0cb"/>
+  <circle cx="806.35" cy="208.65" r="3.25" fill="#57e0cb"/>
+  <circle cx="808.2" cy="217.46" r="3.25" fill="#57e0cb" opacity="0.7"/>
+
+  <!-- KMeans uses every dataset. DBSCAN also fits the two non-convex datasets. -->
+  <path d="M170 282v17q0 17 17 17h12q12 0 12 12v6" fill="none" stroke="#57e0cb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M204 333h14l-7 12Z" fill="#57e0cb"/>
+  <path d="M480 275v16M790 282v2q0 7-7 7H333q-18 0-18 18v25" fill="none" stroke="#8eb5ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="480" cy="291" r="4.5" fill="#8eb5ff"/>
+  <path d="M308 333h14l-7 12Z" fill="#8eb5ff"/>
+  <path d="M701 291v43" fill="none" stroke="#8eb5ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="701" cy="291" r="4.5" fill="#8eb5ff"/>
+  <path d="M694 333h14l-7 12Z" fill="#8eb5ff"/>
+  <text class="route" x="493" y="327" font-size="20" fill="#c1d4ea">scikit-learn clusterers</text>
+  <rect x="68" y="348" width="370" height="84" rx="15" fill="#103633" stroke="#347d74" stroke-width="1.6"/>
+  <rect x="522" y="348" width="370" height="84" rx="15" fill="#192e50" stroke="#466a9d" stroke-width="1.6"/>
+  <text class="heading" x="253" y="383" font-size="26" fill="#f1f5fc">KMeans</text>
+  <text class="detail" x="253" y="413" font-size="21" fill="#c0cfe2">k = 2 … 10</text>
+  <text class="heading" x="707" y="383" font-size="26" fill="#f1f5fc">DBSCAN</text>
+  <text class="detail" x="707" y="413" font-size="21" fill="#c0cfe2">eps, min_samples</text>
+  <path d="M253 432v44q0 18 18 18h48" fill="none" stroke="#57e0cb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M319 487v14l12 -7Z" fill="#57e0cb"/>
+  <path d="M707 432v44q0 18-18 18h-48" fill="none" stroke="#8eb5ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M641 487v14l-12 -7Z" fill="#8eb5ff"/>
+  <rect x="334" y="462" width="292" height="64" rx="16" fill="#203249" stroke="#849db9" stroke-width="2"/>
+  <circle cx="384" cy="494" r="17" fill="#213e51" stroke="#57e0cb" stroke-width="2.5"/>
+  <circle cx="405" cy="494" r="17" fill="none" stroke="#8eb5ff" stroke-width="2.5"/>
+  <text class="heading" x="515" y="502" font-size="25" fill="#f1f5fc">cluster_eval</text>
+
+  <!-- Both clusterers feed all three metrics. Silhouette and DBCV share distances.py. -->
+  <path d="M412 526v3q0 16-16 16H188q-18 0-18 18v8" fill="none" stroke="#57e0cb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M163 571h14l-7 12Z" fill="#57e0cb"/>
+  <path d="M480 526v45" fill="none" stroke="#c1d4ea" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M473 571h14l-7 12Z" fill="#c1d4ea"/>
+  <path d="M548 526v3q0 16 16 16h208q18 0 18 18v8" fill="none" stroke="#8eb5ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M783 571h14l-7 12Z" fill="#8eb5ff"/>
+  <text class="heading" x="170" y="611" font-size="27" fill="#57e0cb">silhouette.py</text>
+  <text class="heading" x="480" y="611" font-size="27" fill="#f1f5fc">calinski.py</text>
+  <text class="heading" x="790" y="611" font-size="27" fill="#8eb5ff">dbcv.py</text>
+  <text class="detail" x="170" y="640" font-size="20" fill="#c0cfe2">distances.py  ·  O(N²)</text>
+  <text class="detail" x="480" y="640" font-size="20" fill="#c0cfe2">Calinski–Harabasz  ·  O(N)</text>
+  <text class="detail" x="790" y="640" font-size="20" fill="#c0cfe2">distances.py</text>
+
+  <!-- Silhouette bands, dispersion around centroids and a mutual reachability tree. -->
+  <path d="M74 654v86h191" fill="none" stroke="#849db9" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="76" y="657" width="91" height="5" rx="2" fill="#57e0cb" opacity="0.52"/>
+  <rect x="76" y="664" width="157" height="5" rx="2" fill="#57e0cb" opacity="0.94"/>
+  <rect x="76" y="671" width="144" height="5" rx="2" fill="#57e0cb" opacity="0.85"/>
+  <rect x="76" y="678" width="135" height="5" rx="2" fill="#57e0cb" opacity="0.7"/>
+  <rect x="76" y="685" width="108" height="5" rx="2" fill="#57e0cb" opacity="0.6"/>
+  <rect x="76" y="700" width="64" height="5" rx="2" fill="#8eb5ff" opacity="0.52"/>
+  <rect x="76" y="707" width="113" height="5" rx="2" fill="#8eb5ff" opacity="0.94"/>
+  <rect x="76" y="714" width="128" height="5" rx="2" fill="#8eb5ff" opacity="0.85"/>
+  <rect x="76" y="721" width="116" height="5" rx="2" fill="#8eb5ff" opacity="0.7"/>
+  <rect x="76" y="728" width="80" height="5" rx="2" fill="#8eb5ff" opacity="0.6"/>
+  <path d="M188 651v85" fill="none" stroke="#f1f5fc" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 5"/>
+  <ellipse cx="420" cy="682" rx="45" ry="25" fill="#57e0cb" fill-opacity="0.08" stroke="#57e0cb" stroke-opacity=".38" stroke-width="1.3"/>
+  <path d="M420 682l28 10" fill="none" stroke="#57e0cb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.53"/>
+  <circle cx="448" cy="692" r="3.7" fill="#57e0cb"/>
+  <path d="M420 682l-26 7" fill="none" stroke="#57e0cb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.53"/>
+  <circle cx="394" cy="689" r="3.7" fill="#57e0cb"/>
+  <path d="M420 682l5 17" fill="none" stroke="#57e0cb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.53"/>
+  <circle cx="425" cy="699" r="3.7" fill="#57e0cb"/>
+  <path d="M420 682l16 -13" fill="none" stroke="#57e0cb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.53"/>
+  <circle cx="436" cy="669" r="3.7" fill="#57e0cb"/>
+  <path d="M420 682l-17 -13" fill="none" stroke="#57e0cb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.53"/>
+  <circle cx="403" cy="669" r="3.7" fill="#57e0cb"/>
+  <path d="M420 682l32 -3" fill="none" stroke="#57e0cb" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.53"/>
+  <circle cx="452" cy="679" r="3.7" fill="#57e0cb"/>
+  <circle cx="420" cy="682" r="6.5" fill="#10213a" stroke="#57e0cb" stroke-width="2.4"/>
+  <ellipse cx="540" cy="712" rx="45" ry="25" fill="#8eb5ff" fill-opacity="0.08" stroke="#8eb5ff" stroke-opacity=".38" stroke-width="1.3"/>
+  <path d="M540 712l28 10" fill="none" stroke="#8eb5ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.53"/>
+  <circle cx="568" cy="722" r="3.7" fill="#8eb5ff"/>
+  <path d="M540 712l-26 7" fill="none" stroke="#8eb5ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.53"/>
+  <circle cx="514" cy="719" r="3.7" fill="#8eb5ff"/>
+  <path d="M540 712l5 17" fill="none" stroke="#8eb5ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.53"/>
+  <circle cx="545" cy="729" r="3.7" fill="#8eb5ff"/>
+  <path d="M540 712l16 -13" fill="none" stroke="#8eb5ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.53"/>
+  <circle cx="556" cy="699" r="3.7" fill="#8eb5ff"/>
+  <path d="M540 712l-17 -13" fill="none" stroke="#8eb5ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.53"/>
+  <circle cx="523" cy="699" r="3.7" fill="#8eb5ff"/>
+  <path d="M540 712l32 -3" fill="none" stroke="#8eb5ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.53"/>
+  <circle cx="572" cy="709" r="3.7" fill="#8eb5ff"/>
+  <circle cx="540" cy="712" r="6.5" fill="#10213a" stroke="#8eb5ff" stroke-width="2.4"/>
+  <path d="M427 684l106 26" fill="none" stroke="#c1d4ea" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 5"/>
+  <circle cx="480" cy="697" r="4.5" fill="#f1f5fc"/>
+  <path d="M701 695L723 670" fill="none" stroke="#57e0cb" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M701 695L742 703" fill="none" stroke="#57e0cb" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M742 703L731 725" fill="none" stroke="#57e0cb" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M742 703L772 684" fill="none" stroke="#57e0cb" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M772 684L833 695" fill="none" stroke="#c1d4ea" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 5"/>
+  <path d="M804 720L833 695" fill="none" stroke="#8eb5ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M833 695L851 720" fill="none" stroke="#8eb5ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M851 720L875 708" fill="none" stroke="#8eb5ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M833 695L853 666" fill="none" stroke="#8eb5ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="701" cy="695" r="6" fill="#10213a" stroke="#57e0cb" stroke-width="2.5"/>
+  <circle cx="723" cy="670" r="6" fill="#10213a" stroke="#57e0cb" stroke-width="2.5"/>
+  <circle cx="742" cy="703" r="15" fill="#57e0cb" opacity="0.15"/>
+  <circle cx="742" cy="703" r="6" fill="#57e0cb" stroke="#57e0cb" stroke-width="2.5"/>
+  <circle cx="731" cy="725" r="6" fill="#10213a" stroke="#57e0cb" stroke-width="2.5"/>
+  <circle cx="772" cy="684" r="6" fill="#10213a" stroke="#57e0cb" stroke-width="2.5"/>
+  <circle cx="804" cy="720" r="6" fill="#10213a" stroke="#8eb5ff" stroke-width="2.5"/>
+  <circle cx="833" cy="695" r="15" fill="#8eb5ff" opacity="0.15"/>
+  <circle cx="833" cy="695" r="6" fill="#8eb5ff" stroke="#8eb5ff" stroke-width="2.5"/>
+  <circle cx="851" cy="720" r="6" fill="#10213a" stroke="#8eb5ff" stroke-width="2.5"/>
+  <circle cx="875" cy="708" r="6" fill="#10213a" stroke="#8eb5ff" stroke-width="2.5"/>
+  <circle cx="853" cy="666" r="6" fill="#10213a" stroke="#8eb5ff" stroke-width="2.5"/>
+  <text class="detail" x="170" y="766" font-size="19" fill="#c0cfe2">Within-cluster distance</text>
+  <text class="detail" x="170" y="791" font-size="19" fill="#c0cfe2">vs. nearest alternative</text>
+  <text class="detail" x="480" y="766" font-size="19" fill="#c0cfe2">Between-cluster spread</text>
+  <text class="detail" x="480" y="791" font-size="19" fill="#c0cfe2">vs. within-cluster spread</text>
+  <text class="detail" x="790" y="766" font-size="19" fill="#c0cfe2">Core → mutual reachability</text>
+  <text class="detail" x="790" y="791" font-size="19" fill="#c0cfe2">MST → DSC, DSPC → VC</text>
+
+  <!-- Each metric contributes to the same tables and plots. -->
+  <path d="M151 806v38q0 18 18 18h22" fill="none" stroke="#57e0cb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M191 855v14l12 -7Z" fill="#57e0cb"/>
+  <path d="M809 806v38q0 18-18 18h-22" fill="none" stroke="#8eb5ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M769 855v14l-12 -7Z" fill="#8eb5ff"/>
+  <path d="M480 805v13" fill="none" stroke="#c1d4ea" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M473 818h14l-7 12Z" fill="#c1d4ea"/>
+  <rect x="206" y="833" width="548" height="58" rx="29" fill="#dae8fa"/>
+  <text class="label" x="366" y="869" font-size="22" fill="#10213a">demo.py tables</text>
+  <text class="label" x="591" y="869" font-size="22" fill="#10213a">plotting.py figures</text>
+  <path d="M244 852h20v20h-20Z M244 859h20 M251 859v13" fill="none" stroke="#129989" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M471 850v24" fill="none" stroke="#7a9ab7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M707 872v-9m8 9v-16m8 16v-22" fill="none" stroke="#3b6db9" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Dashed orange paths verify the metric implementations against independent checks. -->
+  <text class="heading" x="480" y="939" font-size="23" fill="#ffad79">tests/test_metrics.py</text>
+  <text class="label" x="249" y="980" font-size="22" fill="#ffad79">sklearn.metrics</text>
+  <text class="detail" x="249" y="1011" font-size="19" fill="#c0cfe2">Silhouette and CH agree to 10⁻⁶</text>
+  <text class="label" x="711" y="980" font-size="22" fill="#ffad79">MST vs. SciPy</text>
+  <text class="detail" x="711" y="1011" font-size="19" fill="#c0cfe2">Hand calculations and ranking checks</text>
+  <path d="M353 931h-86q-18 0-18 18M607 931h86q18 0 18 18" fill="none" stroke="#ffad79" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 8"/>
+  <path d="M150 972H44q-18 0-18-18V603h41" fill="none" stroke="#ffad79" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 8"/>
+  <path d="M67 596v14l12 -7Z" fill="#ffad79"/>
+  <circle cx="26" cy="603" r="4" fill="#ffad79"/>
+  <path d="M155 559h28" fill="none" stroke="#101b2a" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M26 603v-26q0-18 18-18h252q18 0 18 18v8q0 18 18 18h58" fill="none" stroke="#ffad79" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 8"/>
+  <path d="M390 596v14l12 -7Z" fill="#ffad79"/>
+  <path d="M800 972h116q18 0 18-18V621q0-18-18-18h-48" fill="none" stroke="#ffad79" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 8"/>
+  <path d="M868 596v14l-12 -7Z" fill="#ffad79"/>
 </svg>

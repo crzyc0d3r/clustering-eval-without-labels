@@ -25,41 +25,41 @@ score KMeans higher**, while **DBCV scores DBSCAN higher**.
 
 ### 1. Silhouette coefficient
 
-For every point `x` in cluster `C`:
+For every point $`x`$ in cluster $`C`$:
 
-- `A` = mean distance from `x` to all *other* points of its own cluster,
-- `B` = mean distance from `x` to all points of the *nearest other* cluster
+- $`A`$ = mean distance from $`x`$ to all *other* points of its own cluster,
+- $`B`$ = mean distance from $`x`$ to all points of the *nearest other* cluster
   (the other cluster with the smallest mean distance),
 - $`s(x)=\frac{B-A}{\max(A,B)}`$.
 
-The silhouette score of the clustering is the mean of `s(x)` over all points.
-`s(x)` is close to `1` when the point sits deep inside a tight cluster far from
+The silhouette score of the clustering is the mean of $`s(x)`$ over all points.
+$`s(x)`$ is close to `1` when the point sits deep inside a tight cluster far from
 the others, near `0` on a border between clusters, and negative when the point
-is probably in the wrong cluster. Points in singleton clusters get `s = 0`,
+is probably in the wrong cluster. Points in singleton clusters get $`s(x)=0`$,
 matching scikit-learn.
 
-Because `A` and `B` need every pairwise distance, the cost grows quadratically
-with the number of points. Sweeping it over a range of `k` and taking the
+Because $`A`$ and $`B`$ need every pairwise distance, the cost grows quadratically
+with the number of points. Sweeping it over a range of $`k`$ and taking the
 argmax is a common way to pick a promising number of clusters
 (`cluster_eval/silhouette.py`).
 
 ### 2. Calinski-Harabasz index
 
-With `N` points, `k` clusters, cluster centroids `c_i` and the overall centre
-`c`:
+With $`N`$ points, $`k`$ clusters, cluster centroids $`c_i`$ and the overall centre
+$`c`$:
 
-- `A` = between-cluster dispersion $`\sum_i \vert C_i\vert\,\Vert c_i-c\Vert^2`$
+- $`A`$ = between-cluster dispersion $`\sum_i \vert C_i\vert\,\Vert c_i-c\Vert^2`$
   (squared distances between the centroids and the dataset centre, weighted by
   cluster size),
-- `B` = within-cluster dispersion $`\sum_i\sum_{x\in C_i}\Vert x-c_i\Vert^2`$
+- $`B`$ = within-cluster dispersion $`\sum_i\sum_{x\in C_i}\Vert x-c_i\Vert^2`$
   (squared distances between points and their own centroid),
 - $`\mathrm{CH}=\frac{A}{B}\frac{N-k}{k-1}`$.
 
 $`\mathrm{CH}\gg 1`$ means the clusters are far apart relative to their internal spread.
 The degrees-of-freedom factor stops the score from growing automatically with
-`k`. It carries the same intuition as the silhouette (tight clusters, far from
+$`k`$. It carries the same intuition as the silhouette (tight clusters, far from
 each other) but costs only a few passes over the data, so it scales to very
-large `N` (`cluster_eval/calinski.py`). It is unbounded above, so only compare
+large $`N`$ (`cluster_eval/calinski.py`). It is unbounded above, so only compare
 values on the same dataset.
 
 ### 3. DBCV (Density-Based Clustering Validation)
@@ -69,34 +69,53 @@ centroids. Both can favor compact groups. In the moons and rings examples,
 they rate a clean density-based clustering *lower* than a KMeans split that
 cuts through the shapes. DBCV (Moulavi et al., SDM 2014) instead
 asks: *is every cluster denser on the inside than the gap separating it from
-its neighbours?* Its ingredients ($`D`$ = number of features, `d` = Euclidean
+its neighbours?* Its ingredients ($`D`$ = number of features, $`d`$ = Euclidean
 distance):
 
-- **All-points core distance** of `x` in cluster `C` with `n` members:
-  $`\mathrm{core}(x)=\left(\frac{1}{n-1}\sum_{y\in C,\ y\ne x}d(x,y)^{-D}\right)^{-1/D}`$.
-  Small when `x` sits in a dense neighbourhood.
-- **Mutual reachability distance**
-  $`d_{\mathrm{mr}}(x,y)=\max(\mathrm{core}(x),\mathrm{core}(y),d(x,y))`$: the plain distance inflated so
-  that sparse points are "far" from everything.
-- A **minimum spanning tree** (Prim's algorithm, pure NumPy) of each cluster's
-  complete mutual-reachability graph. Nodes with MST degree `> 1` are
-  *internal nodes*; edges joining two internal nodes are *internal edges*.
-  Leaves (typically border points) are ignored.
-- **Density sparseness of a cluster** `DSC(C_i)` = the largest internal edge
-  weight of its MST (the widest gap one has to cross while travelling through
-  the cluster's core). Clusters without internal edges fall back to all edges.
-- **Density separation of two clusters** `DSPC(C_i, C_j)` = the minimum
-  mutual-reachability distance between an internal node of `C_i` and an
-  internal node of `C_j`.
-- **Validity of a cluster.** Let $`s_i=\min_{j\ne i}\mathrm{DSPC}(C_i,C_j)`$ be the nearest separation. Then
-  $`\mathrm{VC}(C_i)=\frac{s_i-\mathrm{DSC}(C_i)}{\max(s_i,\mathrm{DSC}(C_i))}`$,
-  in `[-1, 1]`: positive when the cluster's sparsest internal region is still
-  denser than the gap to its closest neighbour.
-- **DBCV** $`=\sum_i \frac{\vert C_i\vert}{N}\mathrm{VC}(C_i)`$, where `N` counts *all* points
-  including noise (label `-1`); noise points belong to no cluster and only
-  dilute the score.
+**All-points core distance.** For point $`x`$ in a cluster $`C`$ with $`n`$ members,
+this distance is small when the neighbourhood is dense.
 
-The result is in `[-1, 1]`, higher is better (`cluster_eval/dbcv.py`).
+```math
+\mathrm{core}(x)=\left(\frac{1}{n-1}\sum_{y\in C,\ y\ne x}d(x,y)^{-D}\right)^{-1/D}
+```
+
+**Mutual reachability distance.** Two points are at least as far apart as
+the larger of their core distances.
+
+```math
+d_{\mathrm{mr}}(x,y)=\max(\mathrm{core}(x),\mathrm{core}(y),d(x,y))
+```
+
+**Minimum spanning tree.** Prim's algorithm builds this tree in pure NumPy from
+each cluster's complete mutual-reachability graph. Nodes with MST degree of at least two are
+*internal nodes*; edges joining two internal nodes are *internal edges*.
+Leaves (typically border points) are ignored.
+
+**Density sparseness of a cluster** $`\mathrm{DSC}(C_i)`$ = the largest internal edge
+weight of its MST (the widest gap one has to cross while travelling through
+the cluster's core). Clusters without internal edges fall back to all edges.
+
+**Density separation of two clusters** $`\mathrm{DSPC}(C_i,C_j)`$ = the minimum
+mutual-reachability distance between an internal node of $`C_i`$ and an
+internal node of $`C_j`$.
+
+**Validity of a cluster.** Let $`s_i=\min_{j\ne i}\mathrm{DSPC}(C_i,C_j)`$ be the nearest separation. Then
+the validity score lies in $`[-1,1]`$. It is positive when the cluster's sparsest
+internal region is denser than the gap to its closest neighbour.
+
+```math
+\mathrm{VC}(C_i)=\frac{s_i-\mathrm{DSC}(C_i)}{\max(s_i,\mathrm{DSC}(C_i))}
+```
+
+**DBCV** weights validity by the fraction of points in each cluster.
+The total $`N`$ includes noise points (label `-1`), which belong to no cluster
+and only dilute the score.
+
+```math
+\mathrm{DBCV}=\sum_i \frac{\vert C_i\vert}{N}\mathrm{VC}(C_i)
+```
+
+The result is in $`[-1, 1]`$, higher is better (`cluster_eval/dbcv.py`).
 
 #### Implementation notes worth knowing
 
@@ -107,7 +126,7 @@ The result is in `[-1, 1]`, higher is better (`cluster_eval/dbcv.py`).
   Prim's/Kruskal's (as in existing implementations) yield scores that change
   with the row order of the data (we measured 0.40 to 0.67 for the same moons
   clustering under random permutations). This implementation compares edges
-  lexicographically on `(d_mr, core(u) + core(v), d(u, v))`: among equally
+  lexicographically on $`(d_{\mathrm{mr}}(u,v),\mathrm{core}(u)+\mathrm{core}(v),d(u,v))`$: among equally
   cheap edges prefer the one between dense points, then the geometrically
   shorter one. The tree is then unique for generic data, sparse border points
   stay leaves as the paper intends, and the score is independent of point
@@ -119,7 +138,7 @@ The result is in `[-1, 1]`, higher is better (`cluster_eval/dbcv.py`).
   `0.0` and core distance `0.0`; duplicate points have core distance `0`
   (infinite density); a `0 / 0` validity ratio is `0.0`.
 - **Numerics.** Core distances are computed in log-space so that
-  $`(1/d)^D`$ cannot overflow for large $`D`$ or tiny `d`.
+  $`(1/d)^D`$ cannot overflow for large $`D`$ or tiny $`d`$.
 - **Cost.** Pairwise distances and Prim's are quadratic *per cluster*
   ($`O(\sum_i n_i^2)`$), so DBCV is about as expensive as the silhouette.
   5000 points take roughly a quarter of a second.
@@ -128,10 +147,10 @@ The result is in `[-1, 1]`, higher is better (`cluster_eval/dbcv.py`).
 
 | Situation | Use |
 |---|---|
-| Choosing `k` for KMeans / Gaussian-mixture style clusterings on roughly globular data | silhouette (small/medium `N`) or Calinski-Harabasz (large `N`, same conclusion, orders of magnitude faster) |
+| Choosing $`k`$ for KMeans / Gaussian-mixture style clusterings on roughly globular data | silhouette (small/medium $`N`$) or Calinski-Harabasz (large $`N`$, same conclusion, orders of magnitude faster) |
 | Comparing density-based clusterings (DBSCAN, HDBSCAN, OPTICS), non-convex shapes, or clusterings that label noise | DBCV |
 | Comparing a centroid-based and a density-based clustering of the same data | DBCV; silhouette/CH will favour the globular split even when it is wrong |
-| Huge `N` where anything quadratic is off the table | Calinski-Harabasz (or silhouette on a random subsample) |
+| Huge $`N`$ where anything quadratic is off the table | Calinski-Harabasz (or silhouette on a random subsample) |
 
 None of these metrics replaces looking at the data; they all reward *some*
 geometric notion of "well separated", and DBCV in particular becomes noisy on
@@ -148,8 +167,8 @@ very small clusters.
 | [`cluster_eval/dbcv.py`](cluster_eval/dbcv.py) | DBCV from scratch: `all_points_core_distance`, `mutual_reachability`, Prim's `minimum_spanning_tree` with lexicographic tie-breaking, `internal_nodes`, `density_sparseness` (DSC), `density_separation` (DSPC), `cluster_validity` (VC), `summarise_cluster`, `dbcv_details` (per-cluster table) and `dbcv_score`. Noise (`-1`) and degenerate input handling documented in the module docstring. |
 | [`cluster_eval/datasets.py`](cluster_eval/datasets.py) | Blobs (five pentagon centres), two moons and concentric circles; scikit-learn's `make_*` when available with NumPy fallbacks. |
 | [`cluster_eval/plotting.py`](cluster_eval/plotting.py) | Headless matplotlib figures: metric-vs-k sweep, side-by-side clusterings with scores in the titles, runtime-vs-N plot. |
-| [`demo.py`](demo.py) | Runs the three demos (choosing `k`, globular bias on moons and circles, runtime), prints the tables and writes PNGs to `figures/`. |
-| [`tests/test_metrics.py`](tests/test_metrics.py) | Cross-checks silhouette/CH against scikit-learn (random data, singleton clusters), Prim's MST against SciPy, hand-computed core distances, DBCV range/ordering/noise/degenerate behaviour, the moons bias in both directions, permutation invariance, and that the `k` sweep peaks at the true `k`. |
+| [`demo.py`](demo.py) | Runs the three demos (choosing $`k`$, globular bias on moons and circles, runtime), prints the tables and writes PNGs to `figures/`. |
+| [`tests/test_metrics.py`](tests/test_metrics.py) | Cross-checks silhouette/CH against scikit-learn (random data, singleton clusters), Prim's MST against SciPy, hand-computed core distances, DBCV range/ordering/noise/degenerate behaviour, the moons bias in both directions, permutation invariance, and that the $`k`$ sweep peaks at the true $`k`$. |
 | [`conftest.py`](conftest.py) | Puts the project root on `sys.path` and forces the `Agg` backend for tests. |
 | [`requirements.txt`](requirements.txt) | numpy, scipy (MST cross-check in the tests), scikit-learn (reference metrics, KMeans/DBSCAN, data generators), matplotlib, pytest. |
 | [`.gitignore`](.gitignore) | Ignores the generated `figures/` directory and Python build artefacts. |
